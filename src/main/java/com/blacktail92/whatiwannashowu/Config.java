@@ -12,12 +12,11 @@ import net.minecraftforge.fml.event.config.ModConfigEvent;
 @Mod.EventBusSubscriber(modid = WhatIWannaShowU.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public class Config {
     public static final boolean IS_JEI_LOADED = ModList.get().isLoaded("jei");
+    public static final boolean IS_LDLIB_LOADED = ModList.get().isLoaded("ldlib");
+    public static final boolean IS_EMI_LOADED = ModList.get().isLoaded("emi");
+    public static final boolean IS_AE2_LOADED = ModList.get().isLoaded("ae2");
 
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
-
-    public static final ForgeConfigSpec.IntValue MAX_COMPRESSED_SIZE = BUILDER
-            .comment("Maximum compressed NBT size in kilobytes before stripping item data to bare minimum (id + count).")
-            .defineInRange("maxCompressedSize", 128, 1, 512);
 
     public static final ForgeConfigSpec.IntValue SHARE_COOLDOWN = BUILDER
             .comment("Minimum cooldown between shares in milliseconds. 0 = no cooldown.")

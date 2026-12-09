@@ -139,6 +139,23 @@ repositories {
         name = "MinecraftForge"
         url = "https://maven.minecraftforge.net/"
     }
+    maven {
+        // ldlib（GT 那套 ModularUI 的底层库）的官方快照仓库
+        name = "FirstDarkDev"
+        url = "https://maven.firstdark.dev/snapshots"
+    }
+    maven {
+        // CurseMaven：EMI / AE2 的 jar 从这里拿（官方 maven 和 Modrinth 都拿不到）。
+        // CurseMaven 不提供可用的 pom，所以只按 artifact 找 jar。
+        name = "CurseMaven"
+        url = "https://cursemaven.com"
+        content {
+            includeGroup "curse.maven"
+        }
+        metadataSources {
+            artifact()
+        }
+    }
 }
 
 dependencies {
@@ -153,20 +170,19 @@ dependencies {
     // mixin 会找不到注入目标，必须一起打包进 jar
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
-    // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
-    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
+    // JEI：配方查看/查询
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
     runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
 
-    // Example mod dependency using a mod jar from ./libs with a flat dir repository
-    // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
-    // The group id is ignored when searching -- in this case, it is "blank"
-    // implementation fg.deobf("blank:coolmod-${mc_version}:${coolmod_version}")
+    // ldlib：GT/ModularUI 界面的控件树
+    compileOnly fg.deobf("com.lowdragmc.ldlib:ldlib-forge-${minecraft_version}:1.0.52.a") { transitive = false }
 
-    // For more info:
-    // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
-    // http://www.gradle.org/docs/current/userguide/dependency_management.html
+    // EMI：EMI 的 EmiApi.getHoveredStack
+    compileOnly("curse.maven:emi-580555:8081375") { transitive = false }
+
+    // AE2：GenericStack 占位物品解包
+    compileOnly("curse.maven:ae2-223794:9357405") { transitive = false }
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

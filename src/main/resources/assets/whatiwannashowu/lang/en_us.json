@@ -9,7 +9,5 @@
   "whatiwannashowu.config.renderItemsInChat": "Render item icons in chat",
   "whatiwannashowu.config.shareCooldown": "Share cooldown (ms)",
   "whatiwannashowu.config.shareCooldown.hint": "0 ~ 60000, 0 = no cooldown",
-  "whatiwannashowu.config.maxCompressedSize": "Share data size limit (KB)",
-  "whatiwannashowu.config.maxCompressedSize.hint": "1 ~ 512",
   "whatiwannashowu.config.reset": "Reset to defaults"
 }

@@ -16,15 +16,13 @@ import net.minecraft.network.chat.Component;
  * 界面是 NeoForge 自带的），Forge 只给了 {@code ConfigScreenHandler.ConfigScreenFactory} 这个入口 ——
  * mod 不注册，mod 列表里的 Config 按钮就是灰的、点不动。
  *
- * <p>三个选项都用原版控件搭出来，点"完成"时 {@code ConfigValue#set} + {@link Config#save()}
+ * <p>两个选项都用原版控件搭出来，点"完成"时 {@code ConfigValue#set} + {@link Config#save()}
  * 写回 toml。因为渲染端和分享逻辑都是每次用到时才读配置，所以改完<b>立即生效、不需要重启</b>。
  */
 public class ConfigScreen extends Screen {
     private static final Component LABEL_RENDER = Component.translatable("whatiwannashowu.config.renderItemsInChat");
     private static final Component LABEL_COOLDOWN = Component.translatable("whatiwannashowu.config.shareCooldown");
-    private static final Component LABEL_MAX_SIZE = Component.translatable("whatiwannashowu.config.maxCompressedSize");
     private static final Component HINT_COOLDOWN = Component.translatable("whatiwannashowu.config.shareCooldown.hint");
-    private static final Component HINT_MAX_SIZE = Component.translatable("whatiwannashowu.config.maxCompressedSize.hint");
     private static final Component RESET = Component.translatable("whatiwannashowu.config.reset");
 
     private static final int BOX_WIDTH = 200;
@@ -34,7 +32,6 @@ public class ConfigScreen extends Screen {
 
     private CycleButton<Boolean> renderItemsInChat;
     private EditBox shareCooldown;
-    private EditBox maxCompressedSize;
 
     public ConfigScreen(Screen parent) {
         super(Component.translatable("whatiwannashowu.config.title"));
@@ -54,10 +51,6 @@ public class ConfigScreen extends Screen {
         // 分享冷却（毫秒）
         y += 40;
         this.shareCooldown = this.addNumericBox(left, y, Config.SHARE_COOLDOWN.get(), HINT_COOLDOWN);
-
-        // 分享数据体积上限（KB）
-        y += 40;
-        this.maxCompressedSize = this.addNumericBox(left, y, Config.MAX_COMPRESSED_SIZE.get(), HINT_MAX_SIZE);
 
         // 完成 / 取消 / 恢复默认
         y += 40;
@@ -81,13 +74,11 @@ public class ConfigScreen extends Screen {
     private void resetToDefaults() {
         this.renderItemsInChat.setValue(Config.RENDER_ITEMS_IN_CHAT.getDefault());
         this.shareCooldown.setValue(Integer.toString(Config.SHARE_COOLDOWN.getDefault()));
-        this.maxCompressedSize.setValue(Integer.toString(Config.MAX_COMPRESSED_SIZE.getDefault()));
     }
 
     private void saveAndClose() {
         Config.RENDER_ITEMS_IN_CHAT.set(this.renderItemsInChat.getValue());
         Config.SHARE_COOLDOWN.set(readValue(this.shareCooldown, Config.SHARE_COOLDOWN.get(), 0, 60000));
-        Config.MAX_COMPRESSED_SIZE.set(readValue(this.maxCompressedSize, Config.MAX_COMPRESSED_SIZE.get(), 1, 512));
         Config.save();
         this.onClose();
     }
@@ -108,7 +99,6 @@ public class ConfigScreen extends Screen {
 
         // EditBox 自己不带标签，这里补上
         graphics.drawString(this.font, LABEL_COOLDOWN, this.shareCooldown.getX(), this.shareCooldown.getY() - 11, 0xA0A0A0);
-        graphics.drawString(this.font, LABEL_MAX_SIZE, this.maxCompressedSize.getX(), this.maxCompressedSize.getY() - 11, 0xA0A0A0);
 
         super.render(graphics, mouseX, mouseY, partialTick);
     }
@@ -118,3 +108,4 @@ public class ConfigScreen extends Screen {
         if (this.minecraft != null) this.minecraft.setScreen(this.parent);
     }
 }
+

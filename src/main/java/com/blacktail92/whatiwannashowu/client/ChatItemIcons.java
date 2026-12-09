@@ -1,24 +1,20 @@
 package com.blacktail92.whatiwannashowu.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Blocks;
 
 /**
- * 在聊天栏里画物品图标。
+ * 在聊天栏里画分享图标（物品、流体都走这里）。
  *
- * <p>做法照搬 Quark 的 ItemSharingModule：消息文本里放几个空格当占位，物品本体放在
- * 这段空格的 {@link HoverEvent.ItemStackInfo} 样式里；渲染时扫这一行的
- * {@link FormattedCharSequence}，撞到"两个连续空格"就把它们前面的文字宽度算出来，在那个位置
- * 用 {@link GuiGraphics#renderItem} 画<b>真正的物品模型</b>。
+ * <p>做法照搬 Quark 的 ItemSharingModule：消息文本里放几个空格当占位，分享本体<b>不</b>塞进
+ * 组件里（流体根本塞不进去），而是把它的缓存 hash 藏在占位空格的 {@link Style#getInsertion()}
+ * 里（{@code wiwsu:<hash>}）。渲染时扫这一行的 {@link FormattedCharSequence}，撞到
+ * "两个连续空格"就把它们前面的文字宽度算出来，在那个位置按 hash 把本体取回来画。
  *
- * <p>这样做的最大好处：走的是原版物品渲染管线，所以附魔光效、染色、多图层、3D 模型、BEWLR
- * 全都是对的 —— 而不是一张扁平贴图。
+ * <p>这样做的最大好处：物品走的是原版物品渲染管线，所以附魔光效、染色、多图层、3D 模型、BEWLR
+ * 全都是对的 —— 而不是一张扁平贴图；同一套机制顺带把流体也接上了。
  */
 public final class ChatItemIcons {
     /**
@@ -29,6 +25,13 @@ public final class ChatItemIcons {
      * 玩家名、物品名之间各留一个空格（4px）。这样写死以后，前缀带不带空格都不会把右侧间隙挤没。
      */
     public static final String PLACEHOLDER = "    ";
+
+    /**
+     * 占位空格的 insertion 前缀：后面接 {@link ShareCache} 的 hash。
+     *
+     * <p>用 insertion 是因为 {@link Style} 上只有这一个"看不见、又会跟着行内字符一起被扫到"的字段。
+     */
+    public static final String INSERTION_PREFIX = "wiwsu:";
 
     /**
      * 图标相对"连续空格段起点"的偏移（单位：空格）。1 个空格 = 左侧间隙 4px。
@@ -65,37 +68,17 @@ public final class ChatItemIcons {
 
     private static void render(Minecraft mc, GuiGraphics guiGraphics, String before,
                                float x, float y, Style style, int color) {
-        float alpha = (color >> 24 & 255) / 255.0F;
-        if (alpha <= 0.0F) return;
+        var insertion = style.getInsertion();
+        // 没有 insertion 的连续空格不是我们放的（玩家自己打了两个空格、别的 mod 的消息……）
+        if (insertion == null || !insertion.startsWith(INSERTION_PREFIX)) return;
 
-        var hoverEvent = style.getHoverEvent();
-        if (hoverEvent == null || hoverEvent.getAction() != HoverEvent.Action.SHOW_ITEM) return;
-
-        HoverEvent.ItemStackInfo contents = hoverEvent.getValue(HoverEvent.Action.SHOW_ITEM);
-        var stack = contents != null ? contents.getItemStack() : ItemStack.EMPTY;
-        if (stack.isEmpty()) stack = new ItemStack(Blocks.BARRIER); // 物品丢了就画个屏障，别留个空洞
+        var share = ShareCache.get(insertion.substring(INSERTION_PREFIX.length()));
+        // 缓存被 LRU 挤掉、或者是上一个版本发的消息：跳过，不画也不崩
+        if (share == null || share.isEmpty()) return;
 
         // 空格段起点 + 左侧间隙：图标落在左侧 1 个空格之后，右侧自然还剩 1 个空格
         float shift = mc.font.width(before) + ICON_OFFSET_SPACES * mc.font.width(" ");
 
-        var pose = guiGraphics.pose();
-        pose.pushPose();
-        // 只做"平移到占位处 + 缩放到 8px"：当前 pose 就是这一行文字用的那套变换，
-        // 所以不能再往里套一层 —— 早期照抄 Quark 的 mulPoseMatrix(pose.last().pose()) 会把聊天栏
-        // 的变换平方掉，在整合包里（聊天栏被别的 mod 用更复杂的变换渲染时）图标会被推到可见范围外，
-        // 表现成"代码执行了、屏幕上看不见"。
-        pose.translate(shift + x, y, 0.0F);
-        pose.scale(0.5F, 0.5F, 0.5F); // 16px 的模型 → 8px，正好是聊天栏文字的高度
-        try {
-            // 淡出用原版的 shader 颜色：setColor 就是 RenderSystem.setShaderColor，
-            // ColorModulator 会乘到物品（含附魔光效）的顶点颜色上，
-            // 这样就不用去 mixin ItemRenderer 里那个 Forge 加的重载
-            guiGraphics.setColor(1.0F, 1.0F, 1.0F, alpha);
-            guiGraphics.renderItem(stack, 0, 0);
-        } finally {
-            guiGraphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-            pose.popPose();
-            RenderSystem.applyModelViewMatrix();
-        }
+        ShareIcons.render(guiGraphics, share, shift + x, y, color);
     }
 }
