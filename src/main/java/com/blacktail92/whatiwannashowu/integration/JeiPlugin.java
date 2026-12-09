@@ -8,25 +8,17 @@ import com.mojang.logging.LogUtils;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.forge.ForgeTypes;
-import mezz.jei.api.gui.builder.ITooltipBuilder;
-import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraftforge.fluids.FluidStack;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 
 @mezz.jei.api.JeiPlugin
@@ -224,77 +216,5 @@ public class JeiPlugin implements IModPlugin {
         if (ingredient instanceof ItemStack stack && !stack.isEmpty()) return new ItemShare(stack);
         if (ingredient instanceof FluidStack fluid && !fluid.isEmpty()) return new FluidShare(fluid);
         return null;
-    }
-
-    /**
-     * 取 JEI 给流体的悬停提示 —— 和它在物品列表 / 配方页里显示的是**同一套**渲染器的 tooltip。
-     *
-     * <p>我们自己的 {@code FluidShare.hoverText()} 只有一行名字，而 JEI 那边还会带
-     * "State: Liquid" / "Temperature: …" / mod 名之类（具体取决于流体类型和 JEI 版本）。
-     * 与其自己拼，不如直接借它的渲染器，各版本、各 mod 都对得上。
-     *
-     * @return 拿不到时退回"只有名字"的那一行
-     */
-    public static List<Component> fluidTooltip(FluidStack fluid) {
-        var fallback = List.of(fluid.getDisplayName());
-        if (JEI_RUNTIME == null) return fallback;
-
-        try {
-            var renderer = JEI_RUNTIME.getIngredientManager().getIngredientRenderer(ForgeTypes.FLUID_STACK);
-            var lines = new ArrayList<Component>();
-            // 15.20 里 getTooltip(T, TooltipFlag) 已 @Deprecated(forRemoval)，
-            // 走新的 ITooltipBuilder 版本（它才是 JEI 现在真正渲染的那份），自己收一下文字行
-            renderer.getTooltip(new TooltipCollector(lines), fluid, TooltipFlag.Default.NORMAL);
-            return lines.isEmpty() ? fallback : lines;
-        } catch (Exception | LinkageError e) {
-            LOGGER.warn("Failed to get fluid tooltip from JEI", e);
-            return fallback;
-        }
-    }
-
-    /**
-     * 只收文字行的 {@link ITooltipBuilder}：聊天栏的 {@code SHOW_TEXT} 只能放文字，
-     * 图片类的行（储罐预览之类）没有位置摆，直接丢掉。
-     *
-     * <p>{@code toLegacyToComponents}/{@code removeAll} 在 JEI 里已标记 forRemoval，但它们是接口的
-     * 抽象方法，实现类必须写；我们从不调用它们（只走 {@code add}/{@code addAll}），所以抑制那条提示。
-     */
-    @SuppressWarnings("removal")
-    private static final class TooltipCollector implements ITooltipBuilder {
-        private final List<Component> lines;
-
-        private TooltipCollector(List<Component> lines) {
-            this.lines = lines;
-        }
-
-        @Override
-        public void add(FormattedText text) {
-            this.lines.add(text instanceof Component component ? component : Component.literal(text.getString()));
-        }
-
-        @Override
-        public void addAll(Collection<? extends FormattedText> texts) {
-            texts.forEach(this::add);
-        }
-
-        @Override
-        public void add(TooltipComponent component) {
-            // 图片/富文本行放不进聊天栏悬停，忽略
-        }
-
-        @Override
-        public void setIngredient(ITypedIngredient<?> typedIngredient) {
-            // 只有 JEI 自己的悬停流程需要这个关联，我们只是借它的文字
-        }
-
-        @Override
-        public List<Component> toLegacyToComponents() {
-            return this.lines;
-        }
-
-        @Override
-        public void removeAll(List<Component> components) {
-            this.lines.removeAll(components);
-        }
     }
 }

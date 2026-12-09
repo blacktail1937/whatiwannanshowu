@@ -13,6 +13,7 @@ import com.blacktail92.whatiwannashowu.share.ItemShare;
 import com.blacktail92.whatiwannashowu.share.ShareStack;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
@@ -41,10 +42,11 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.slf4j.Logger;
 
-import java.util.ArrayList;
 
 @Mod.EventBusSubscriber(modid = WhatIWannaShowU.MODID, value = Dist.CLIENT)
 public class ClientEvents {
@@ -380,45 +382,44 @@ public class ClientEvents {
     /**
      * 非物品分享的悬停文字。
      *
-     * <p>流体的规则是统一的：**第一行永远是链接上那个名字**（{@link JeiPlugin#fluidDisplayName}），
-     * 后面接 JEI tooltip 里"除名字以外的其余行"（State / Temperature / mod 名……原样保留）。
+     * <p>流体只显示两行：<b>名字 + 来源 mod 名</b>（{@code §9} 蓝色 + 斜体）。
+     * 配方查看器（JEI / GT）能给出的额外信息（State / Temperature / 注册名……）暂时不显示 ——
+     * 那些行分散在不同 mod 的 tooltip 注入里，取回来不稳定；名字和 mod 名是任何来源都有的。
      *
-     * <p>为什么不是直接拿 JEI 的整个列表：不同来源（世界 / GT 机器 / JEI 列表）给的列表不一样，
-     * 有的第一行就是名字、有的第二行又是一份一模一样的名字，直接用就会出现"两行同名"或者
-     * "链接名和悬停名不一致"。所以这里按**文本**把名字行全部剔掉（我们的名字、以及
-     * {@code FluidStack#getDisplayName()} 的名字都算），再把名字补在开头。
+     * <p>行间是真的换行字符：原版 tooltip 渲染走 {@code Font#split} →
+     * {@code StringSplitter#splitLines}，按换行字符切行，所以会各占一行。
      */
     private static Component shareHoverText(ShareStack share) {
-        if (Config.IS_JEI_LOADED && share instanceof FluidShare fluidShare) {
-            var name = JeiPlugin.fluidDisplayName(fluidShare.fluid());
-            var nameText = name.getString();
-            var rawName = fluidShare.fluid().getDisplayName().getString();
+        if (!(share instanceof FluidShare fluidShare)) return share.hoverText();
 
-            var kept = new ArrayList<Component>();
+        var fluid = fluidShare.fluid();
+        // 名字和链接文字同源，避免"链接一个名字、悬停另一个名字"
+        var name = Config.IS_JEI_LOADED ? JeiPlugin.fluidDisplayName(fluid) : fluid.getDisplayName();
 
-            try {
-                for (var line : JeiPlugin.fluidTooltip(fluidShare.fluid())) {
-                    if (line == null) continue;
-                    var text = line.getString();
-                    if (text.isBlank()) continue;
-                    // 名字行不要重复出现（我们的名字 / 流体自己的显示名都算）
-                    if (text.equals(nameText) || text.equals(rawName)) continue;
-                    kept.add(line);
-                }
-            } catch (Throwable t) {
-                LOGGER.warn("[wiwsu] fluid hover build failed", t);
-            }
+        var hover = Component.empty().append(name);
 
-            var hover = Component.empty().append(name);
-            for (var line : kept) {
-                hover.append(Component.literal("\n"));
-                hover.append(line);
-            }
-
-            return hover;
+        var mod = fluidModName(fluid);
+        if (mod != null && !mod.isBlank() && !name.getString().contains(mod)) {
+            // §9（BLUE）+ 斜体：和原版 tooltip 底部那行 mod 名一致
+            hover.append(Component.literal("\n"))
+                    .append(Component.literal(mod).withStyle(ChatFormatting.BLUE, ChatFormatting.ITALIC));
         }
 
-        return share.hoverText();
+        return hover;
+    }
+
+    /** 流体注册名所在的 mod 的显示名；拿不到就返回 {@code null}（这一行就不显示）。 */
+    private static String fluidModName(FluidStack fluid) {
+        try {
+            var id = ForgeRegistries.FLUIDS.getKey(fluid.getFluid());
+            if (id == null) return null;
+
+            return ModList.get().getModContainerById(id.getNamespace())
+                    .map(container -> container.getModInfo().getDisplayName())
+                    .orElse(id.getNamespace());
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /**
@@ -562,5 +563,9 @@ public class ClientEvents {
         return pickResult == null ? ItemStack.EMPTY : pickResult;
     }
 }
+
+
+
+
 
 
